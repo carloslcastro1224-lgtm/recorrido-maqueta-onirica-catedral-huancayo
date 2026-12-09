@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recorrido virtual · Maqueta onírica · Catedral de Huancayo</title>
+<meta name="claude:search" content="Recorrido 3D interactivo por dentro de una maqueta de estructura de acrílico de una catedral, a escala 1/100. Se camina en primera persona o se gira alrededor del modelo, con paradas en la entrada, la nave, bajo la cúpula y el presbiterio, y un recorrido automático. Vista nocturna con barras azules translúcidas y un velo de tul azul opcional.">
+<style>
+/* VOICE: nocturno, sereno, onírico; pocas palabras
+   IDEA: la maqueta de acrílico vista desde dentro, como un sueño a escala humana
+   PICTURE: el visor 3D ocupa toda la pantalla
+   COLOUR and TYPE: noche azul #0b1026, acrílico #6f8cff, detalle blanco, acento oro #f2c14e; Cormorant + Inter
+   LAYOUT: lienzo completo, panel compacto abajo a la izquierda, ayuda arriba a la derecha */
+:root{color-scheme:dark;--bg:#0b1026;--ink:#eef2ff;--muted:#9db4ff;--acc:#f2c14e;--panel:rgba(14,22,48,.82)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+</head>
+<body>
+<style>
+#v{position:fixed;inset:0;touch-action:none;cursor:grab}
+#v:active{cursor:grabbing}
+.hd{position:fixed;left:16px;top:14px;pointer-events:none;max-width:60vw}
+.hd h1{font:600 clamp(24px,3.4vw,40px)/1.05 "Cormorant Garamond",serif;margin:0;text-wrap:balance}
+.hd p{margin:4px 0 0;color:var(--muted);font-size:13px}
+.pn{position:fixed;left:16px;bottom:16px;background:var(--panel);backdrop-filter:blur(8px);border:1px solid rgba(157,180,255,.25);border-radius:14px;padding:12px;width:min(420px,calc(100vw - 32px))}
+.pn .tg{width:100%;display:flex;justify-content:space-between;background:none;border:0;padding:4px 2px;min-height:36px;color:var(--ink)}
+.pn.min .body{display:none}
+.pn h2{font:600 13px Inter;margin:0 0 6px;color:var(--muted)}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.row:last-child{margin-bottom:0}
+button{font:600 14px Inter;color:var(--ink);background:rgba(111,140,255,.16);border:1px solid rgba(157,180,255,.35);border-radius:10px;padding:9px 12px;min-height:40px;cursor:pointer}
+button:hover{background:rgba(111,140,255,.3)}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.on{background:var(--acc);color:#1a1300;border-color:var(--acc)}
+.tip{position:fixed;right:16px;top:14px;background:var(--panel);border:1px solid rgba(157,180,255,.25);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--muted);max-width:270px}
+.tip b{color:var(--ink)}
+.pad{position:fixed;right:16px;bottom:16px;display:grid;grid-template-columns:repeat(3,52px);gap:6px}
+.pad button{min-height:52px;padding:0;font-size:18px}
+#st{position:fixed;left:50%;top:96px;max-width:90vw;text-align:center;transform:translateX(-50%);background:var(--panel);border-radius:20px;padding:6px 14px;font-size:13px;color:var(--acc);opacity:0;transition:opacity .4s;pointer-events:none}
+#ld{position:fixed;inset:0;display:grid;place-items:center;color:var(--muted);font-size:14px}
+@media(max-width:700px){.tip{display:none}.hd{max-width:90vw}.pn{bottom:132px}.pad{left:50%;right:auto;transform:translateX(-50%)}}
+@media(min-width:701px) and (hover:hover){.pad{display:none}}
+</style>
+<div id="ld">Cargando la maqueta…</div>
+<canvas id="v" aria-label="Vista 3D de la maqueta"></canvas>
+<div class="hd"><h1>Recorrido virtual · Maqueta onírica</h1><p>Catedral de Huancayo · estructura de acrílico · esc. 1/100 · tú mides 1,6 cm dentro de ella</p></div>
+<div id="st"></div>
+<div class="tip"><b>Caminar:</b> W A S D o flechas · arrastra para mirar · Shift corre · Q / E sube y baja<br><b>Girar alrededor:</b> modo Órbita, arrastra y usa la rueda</div>
+<div class="pn" id="pn">
+  <button class="tg" id="tg" aria-expanded="true"><span>Opciones del recorrido</span><span id="tgi">▾</span></button>
+  <div class="body">
+  <h2>Ir a</h2>
+  <div class="row" id="stops"></div>
+  <h2>Vista</h2>
+  <div class="row">
+    <button id="tour">▶ Recorrido automático</button>
+    <button id="mode">Modo órbita</button>
+  </div>
+  <div class="row">
+    <button id="tTul" class="on" aria-pressed="true">Tul azul</button>
+    <button id="tDet" class="on" aria-pressed="true">Detalles 1 mm</button>
+    <button id="tBase" class="on" aria-pressed="true">Base</button>
+  </div>
+  </div>
+</div>
+<div class="pad" aria-label="Controles táctiles">
+  <span></span><button data-k="f" aria-label="Avanzar">▲</button><span></span>
+  <button data-k="l" aria-label="Girar a la izquierda">◀</button><button data-k="b" aria-label="Retroceder">▼</button><button data-k="r" aria-label="Girar a la derecha">▶</button>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const cv = document.getElementById('v'), st = document.getElementById('st');
+const R = new THREE.WebGLRenderer({canvas: cv, antialias: true});
+R.setPixelRatio(Math.min(devicePixelRatio, 2));
+const S = new THREE.Scene();
+S.background = new THREE.Color(0x0b1026); S.fog = new THREE.Fog(0x0b1026, 60, 220);
+const cam = new THREE.PerspectiveCamera(70, 1, 0.05, 600);
+const orbit = new THREE.OrbitControls(cam, cv); orbit.enabled = false; orbit.target.set(0, 6, 0);
+const groups = {est: new THREE.Group(), det: new THREE.Group(), tul: new THREE.Group(), base: new THREE.Group()};
+Object.values(groups).forEach(g => S.add(g));
+const mEst = new THREE.MeshBasicMaterial({color: 0x6f8cff, transparent: true, opacity: .6, side: THREE.DoubleSide, depthWrite: false});
+const mDet = new THREE.MeshBasicMaterial({color: 0xf4f6ff, transparent: true, opacity: .9, side: THREE.DoubleSide, depthWrite: false});
+const mTul = new THREE.MeshBasicMaterial({color: 0x2f55ff, transparent: true, opacity: .09, side: THREE.DoubleSide, depthWrite: false});
+const lEst = new THREE.LineBasicMaterial({color: 0xaec2ff, transparent: true, opacity: .9});
+const lDet = new THREE.LineBasicMaterial({color: 0xffffff});
+const toW = (o, u, v, x, y) => new THREE.Vector3(o[0] + u[0] * x + v[0] * y, o[2] + u[2] * x + v[2] * y, -(o[1] + u[1] * x + v[1] * y));
+function shapeFrom(fl) { const s = new THREE.Shape(); for (let i = 0; i < fl.length; i += 2) i ? s.lineTo(fl[i], fl[i + 1]) : s.moveTo(fl[i], fl[i + 1]); return s; }
+function place(geo, p) {
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) { const w = toW(p.o, p.u, p.v, pos.getX(i), pos.getY(i)); pos.setXYZ(i, w.x, w.y, w.z); }
+  geo.computeBoundingSphere(); return geo;
+}
+// base 80 x 50 cm de maqueta = 80 x 50 m reales
+const bg = new THREE.BoxGeometry(80, 0.5, 50);
+const base = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({color: 0x9db4ff, transparent: true, opacity: .07, depthWrite: false}));
+base.position.y = -0.27; groups.base.add(base);
+const be = new THREE.LineSegments(new THREE.EdgesGeometry(bg), new THREE.LineBasicMaterial({color: 0x5f74b8})); be.position.copy(base.position); groups.base.add(be);
+const grid = new THREE.GridHelper(400, 80, 0x1d2a58, 0x141f45); grid.position.y = -0.55; S.add(grid);
+fetch('piezas.json').then(r => r.json()).then(P => {
+  for (const p of P) {
+    for (const sh of p.s) {
+      const s = shapeFrom(sh[0]); sh.slice(1).forEach(h => s.holes.push(shapeFrom(h)));
+      const g = place(new THREE.ShapeGeometry(s), p);
+      (p.k ? groups.det : groups.est).add(new THREE.Mesh(g, p.k ? mDet : mEst));
+      (p.k ? groups.det : groups.est).add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 1), p.k ? lDet : lEst));
+      if (!p.k && sh[0].length >= 8) groups.tul.add(new THREE.Mesh(place(new THREE.ShapeGeometry(shapeFrom(sh[0])), p), mTul));
+    }
+  }
+  document.getElementById('ld').remove(); go(0, true);
+}).catch(() => { document.getElementById('ld').textContent = 'No se pudo cargar la maqueta.'; });
+// paradas: [nombre, posición de la cámara, punto al que mira] (m reales, X=este, Y=altura, Z=-norte)
+const STOPS = [
+  ['Afuera, frente a la fachada', [62, 1.6, -1.7], [30, 9, -1.7]],
+  ['Puerta principal', [36.5, 1.6, -1.7], [10, 4, -1.9]],
+  ['Nave central', [18, 1.6, -1.9], [-8, 6, -1.7]],
+  ['Bajo la cúpula', [-9, 1.6, -1.7], [-9, 30, -1.69]],
+  ['Presbiterio y ábside', [-15, 1.6, -1.7], [-30, 5, -1.8]],
+  ['Ala sur', [13, 1.6, 9], [13, 5, 18]],
+  ['Vista de pájaro', [55, 38, 45], [-2, 4, 0]]
+];
+const stopsEl = document.getElementById('stops');
+stopsEl.innerHTML = STOPS.map((s, i) => `<button data-i="${i}">${s[0]}</button>`).join('');
+let yaw = 0, pitch = 0, anim = null, tourOn = false, mode = 'walk';
+function lookAt(t) { const d = new THREE.Vector3(...t).sub(cam.position); yaw = Math.atan2(-d.x, -d.z); pitch = Math.atan2(d.y, Math.hypot(d.x, d.z)); }
+function flash(t) { st.textContent = t; st.style.opacity = 1; clearTimeout(flash.h); flash.h = setTimeout(() => st.style.opacity = 0, 2200); }
+function go(i, instant) {
+  const [n, p, t] = STOPS[i]; flash(n);
+  if (mode === 'orbit') setMode('walk');
+  if (instant || matchMedia('(prefers-reduced-motion:reduce)').matches) { cam.position.set(...p); lookAt(t); return; }
+  const p0 = cam.position.clone(), y0 = yaw, pt0 = pitch; cam.position.set(...p); lookAt(t); const y1 = yaw, pt1 = pitch;
+  let dy = y1 - y0; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); cam.position.copy(p0); yaw = y0; pitch = pt0;
+  anim = {t0: performance.now(), dur: 2200, p0, p1: new THREE.Vector3(...p), y0, dy, pt0, pt1};
+}
+stopsEl.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { stopTour(); go(+b.dataset.i); } });
+// recorrido automático
+const TOUR = [0, 1, 2, 3, 4, 5, 6]; let ti = 0;
+function nextTour() { if (!tourOn) return; go(TOUR[ti]); ti = (ti + 1) % TOUR.length; nextTour.h = setTimeout(nextTour, 5200); }
+function stopTour() { tourOn = false; clearTimeout(nextTour.h); document.getElementById('tour').classList.remove('on'); document.getElementById('tour').textContent = '▶ Recorrido automático'; }
+document.getElementById('tour').onclick = e => {
+  if (tourOn) return stopTour();
+  tourOn = true; ti = 0; e.currentTarget.classList.add('on'); e.currentTarget.textContent = '■ Detener recorrido'; nextTour();
+};
+function setMode(m) {
+  mode = m; orbit.enabled = m === 'orbit';
+  const b = document.getElementById('mode'); b.textContent = m === 'orbit' ? 'Modo caminar' : 'Modo órbita'; b.classList.toggle('on', m === 'orbit');
+  if (m === 'orbit') { orbit.target.set(0, 6, 0); cam.position.set(60, 40, 55); orbit.update(); flash('Órbita: arrastra para girar, rueda para acercar'); }
+  else flash('Caminar: W A S D y arrastrar para mirar');
+}
+document.getElementById('mode').onclick = () => { stopTour(); setMode(mode === 'orbit' ? 'walk' : 'orbit'); if (mode === 'walk') go(1, true); };
+for (const [id, g] of [['tTul', 'tul'], ['tDet', 'det'], ['tBase', 'base']]) {
+  const b = document.getElementById(id);
+  b.onclick = () => { groups[g].visible = !groups[g].visible; b.classList.toggle('on', groups[g].visible); b.setAttribute('aria-pressed', groups[g].visible); };
+}
+// mirar arrastrando
+let drag = null;
+cv.addEventListener('pointerdown', e => { if (mode === 'walk') { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); stopTour(); anim = null; } });
+cv.addEventListener('pointermove', e => {
+  if (!drag || mode !== 'walk') return;
+  yaw -= (e.clientX - drag[0]) * 0.004; pitch -= (e.clientY - drag[1]) * 0.004;
+  pitch = Math.max(-1.45, Math.min(1.45, pitch)); drag = [e.clientX, e.clientY];
+});
+cv.addEventListener('pointerup', () => drag = null);
+const keys = {};
+addEventListener('keydown', e => { if (e.target.tagName === 'BUTTON' && e.key === ' ') return; keys[e.key.toLowerCase()] = true; if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(e.key.toLowerCase())) e.preventDefault(); });
+addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+const pad = {};
+document.querySelectorAll('.pad button').forEach(b => {
+  b.addEventListener('pointerdown', e => { e.preventDefault(); pad[b.dataset.k] = true; stopTour(); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => pad[b.dataset.k] = false);
+});
+const pn = document.getElementById('pn'), tg = document.getElementById('tg');
+function setPanel(open) { pn.classList.toggle('min', !open); tg.setAttribute('aria-expanded', open); document.getElementById('tgi').textContent = open ? '▾' : '▴'; }
+tg.onclick = () => setPanel(pn.classList.contains('min'));
+setPanel(innerWidth > 700);
+stopsEl.addEventListener('click', () => { if (innerWidth <= 700) setPanel(false); });
+function resize() { const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+let last = performance.now();
+const ease = t => t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (mode === 'walk') {
+    if (anim) {
+      const k = ease(Math.min(1, (now - anim.t0) / anim.dur));
+      cam.position.lerpVectors(anim.p0, anim.p1, k); yaw = anim.y0 + anim.dy * k; pitch = anim.pt0 + (anim.pt1 - anim.pt0) * k;
+      if (k >= 1) anim = null;
+    } else {
+      const sp = (keys['shift'] ? 9 : 3.5) * dt;
+      const f = (keys['w'] || keys['arrowup'] || pad.f ? 1 : 0) - (keys['s'] || keys['arrowdown'] || pad.b ? 1 : 0);
+      const sd = (keys['d'] ? 1 : 0) - (keys['a'] ? 1 : 0);
+      const turn = (keys['arrowleft'] || pad.l ? 1 : 0) - (keys['arrowright'] || pad.r ? 1 : 0);
+      yaw += turn * 1.6 * dt;
+      const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+      cam.position.x += (fx * f + Math.cos(yaw) * sd) * sp;
+      cam.position.z += (fz * f - Math.sin(yaw) * sd) * sp;
+      cam.position.y = Math.max(0.3, cam.position.y + ((keys['e'] ? 1 : 0) - (keys['q'] ? 1 : 0)) * sp);
+    }
+    cam.rotation.set(0, 0, 0); cam.rotation.order = 'YXZ'; cam.rotation.y = yaw; cam.rotation.x = pitch;
+  } else orbit.update();
+  R.render(S, cam); requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
